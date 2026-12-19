@@ -1,0 +1,11 @@
+--- a/Search.js
++++ b/Search.js
+@@ -7,6 +7,8 @@
+     }
+     const news = handlerFor("dotfiles.news")
+     if (news && monitor) add("news", "Dashboard News", "news.svg", () => news.open(monitor, -1))
++    const besmart = handlerFor("dotfiles.besmart")
++    if (besmart?.modules && monitor) add("besmart", "BeSmart", "besmart.svg", () => besmart.modules(monitor, 0))
+     const dashboard = handlerFor("dotfiles.dashboard")
+     if (dashboard) add("dashboard", "Workspace Dashboard", "view-grid", () => dashboard.open())
+     const center = handlerFor("dotfiles.control-center")

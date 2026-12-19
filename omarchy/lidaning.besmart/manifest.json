@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "lidaning.besmart",
+  "name": "BeSmart",
+  "version": "1.0.0",
+  "author": "lidaning",
+  "description": "Show BeSmart check-ins, todos, reviews and study plans on the dashboard.",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" }
+}
