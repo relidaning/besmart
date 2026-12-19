@@ -29,6 +29,8 @@ once per minute while visible and when opening details.
 
 ## Dashboard and Spotlight
 
+Search Spotlight for `checkin`, `todo`, `review` or `plan` to find the single BeSmart action.
+
 Drag the header or resize the lower corner. The dashboard remembers the
 placement and size. Four colored metrics stay together. Extra space reveals
 a calendar with upcoming events, 14 daily scores, a 53-week XP heatmap and
@@ -46,10 +48,21 @@ on demand. Filter titles and details locally, or use Refresh to reload.
 | `gg` / `G` | First / last item |
 | `Ctrl+d` / `Ctrl+u` | Half a page down / up |
 | `/` | Filter by title or details. Enter or Escape returns to the filtered list |
+| `a` | Open New Todo from the Todos list |
 | `Space` | Finish a check-in or todo, or open the selected review or plan |
 | `r` | Refresh the list and dashboard |
 | `Esc` | Clear an active filter, otherwise close |
 | `q` | Close from the list |
+
+The preview line shows the todo description or the remaining lines of a
+check-in name. Single-line check-ins show the task date. Filtering includes previews.
+
+In Todos, click **+ New Todo** or press `a`. Enter a title and optionally
+add a description, change the default medium priority or enter a due date
+(`YYYY-MM-DD`). Press Enter in the title or date field or click **Create Todo**.
+Use Tab and Shift+Tab to move between fields and buttons. `h` and `l`
+change priority. Enter inserts a line in the description. Ctrl+Enter submits
+from anywhere in the form. Escape cancels. Saving clears the filter and refreshes the list and dashboard.
 
 Space saves completion immediately through BeSmart’s regular API. It
 never reopens a finished task. The plugin refreshes after saving. Reload

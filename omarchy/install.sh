@@ -14,7 +14,12 @@ fi
 spotlight="$plugins/lidaning.spotlight"
 if [[ -d "$spotlight" ]]; then
     if ! patch --dry-run --silent --reverse --force --fuzz=0 -d "$spotlight" -p1 < spotlight.patch >/dev/null; then
-        patch --forward --fuzz=0 -d "$spotlight" -p1 < spotlight.patch
+        # Remove the previous single action in a staging file before patching.
+        search=$(mktemp)
+        trap 'rm -f -- "$bundle" "$search" "$search.rej"' EXIT
+        sed '/^    const besmart = handlerFor("dotfiles.besmart")$/d; /^    if (besmart?.modules && monitor) add("besmart", "BeSmart", "besmart.svg", () => besmart.modules(monitor, 0))$/d' "$spotlight/Search.js" > "$search"
+        patch --forward --fuzz=0 "$search" < spotlight.patch
+        cp "$search" "$spotlight/Search.js"
     fi
     cp ../public/icons/icon.svg "$spotlight/besmart.svg"
 fi

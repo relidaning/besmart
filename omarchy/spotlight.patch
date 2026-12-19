@@ -9,3 +9,15 @@
      const dashboard = handlerFor("dotfiles.dashboard")
      if (dashboard) add("dashboard", "Workspace Dashboard", "view-grid", () => dashboard.open())
      const center = handlerFor("dotfiles.control-center")
+@@ -33,6 +35,11 @@
+         const id = entry.id.toLowerCase().replace(/\.desktop$/, "").split(".").pop()
+         if (name === key) return 0
+         if (id === key) return 1
++        if (entry.id === "lidaning.besmart" && entry.launchPlugin) {
++            const aliases = ["todo", "checkin", "review", "plan"]
++            if (aliases.includes(key)) return 1
++            if (aliases.some(alias => alias.startsWith(key))) return 3
++        }
+         if (name.startsWith(key)) return 2
+         if (name.includes(" " + key)) return 3
+         if (name.includes(key) || (entry.launchPlugin && entry.id.includes(key))) return 4

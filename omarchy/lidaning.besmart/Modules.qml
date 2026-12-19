@@ -11,6 +11,18 @@ Item {
     required property var stats
     required property int tab
     signal dismiss()
+    signal createTodo(var form)
+    function newTodo() {
+        if (tab !== 1 || saving) return
+        clearMessage.stop()
+        message = ""
+        editor.active = true
+    }
+    function closeEditor() {
+        editor.active = false
+        message = ""
+        forceActiveFocus()
+    }
     signal rate(double ident, string rating)
     property double reviewId: 0
     function backToList() {
@@ -29,7 +41,7 @@ Item {
     property int selection: 0
     readonly property var filtered: {
         const query = search.text.trim().toLowerCase()
-        return (result?.items ?? []).filter(item => (item.title + " " + item.meta).toLowerCase().includes(query))
+        return (result?.items ?? []).filter(item => (item.title + " " + (item.content ?? "") + " " + item.meta).toLowerCase().includes(query))
     }
     readonly property var current: filtered[selection]
     focus: true
@@ -59,6 +71,20 @@ Item {
         }
     }
     function finished(page, response, ident) {
+        if (page === 1 && ident === 0) {
+            if (response.success) {
+                if (editor.active) {
+                    closeEditor()
+                    search.clear()
+                }
+                if (tab === 1) load()
+                message = catalog.t("created")
+            } else {
+                message = catalog.t(response.error === "login" ? "login" : "createFailed")
+            }
+            clearMessage.restart()
+            return
+        }
         if (page === 2 && reviewId === ident) {
             if (!response.success) {
                 detail.item?.failed(response.error)
@@ -78,6 +104,12 @@ Item {
     Timer { id: clearMessage; interval: 3500; onTriggered: panel.message = "" }
     Timer { id: prefix; interval: 650 }
     Keys.onPressed: event => {
+        if (editor.active) {
+            if (event.key === Qt.Key_Escape && !saving) closeEditor()
+            else return
+            event.accepted = true
+            return
+        }
         if (reviewId || search.activeFocus) return
         const key = event.key
         const mods = event.modifiers
@@ -88,6 +120,7 @@ Item {
         } else if (mods === Qt.ShiftModifier && key === Qt.Key_G) {
             moveTo(filtered.length - 1)
         } else if (mods !== Qt.NoModifier) return
+        else if (key === Qt.Key_A && tab === 1) newTodo()
         else if (key === Qt.Key_G) {
             if (gg) moveTo(0)
             else prefix.start()
@@ -123,6 +156,7 @@ Item {
         load()
     }
     onTabChanged: {
+        if (editor?.active) closeEditor()
         reviewId = 0
         result = null
         selection = 0
@@ -169,7 +203,7 @@ Item {
     }
     Item {
         anchors.fill: parent
-        visible: !panel.reviewId
+        visible: !panel.reviewId && !editor.active
         SmartText {
             font.pixelSize: 23
             font.bold: true
@@ -178,6 +212,7 @@ Item {
         Row {
             anchors.right: parent.right
             spacing: 7
+            Action { visible: panel.tab === 1; label: catalog.t("newTodo"); onExecute: panel.newTodo() }
             Action { label: catalog.t("web"); onExecute: panel.openWeb(0) }
             Action { label: "×"; onExecute: panel.dismiss() }
         }
@@ -244,12 +279,12 @@ Item {
                 readonly property bool selected: panel.selection === index
                 border.color: selected ? metrics.colors[panel.tab] ?? Commons.Color.accent : "transparent"
                 width: list.width - 10
-                height: 52
+                height: modelData.content ? 72 : 52
                 radius: 8
                 color: selected ? Commons.Util.alpha(metrics.colors[panel.tab] ?? Commons.Color.accent, 0.16)
                     : Commons.Util.alpha(Commons.Color.foreground, pointer.containsMouse ? 0.11 : 0.045)
                 Rectangle {
-                    x: 12; y: 20
+                    x: 12; anchors.verticalCenter: parent.verticalCenter
                     width: 10; height: 10; radius: 5
                     color: metrics.colors[panel.tab] ?? Commons.Color.accent
                 }
@@ -264,10 +299,17 @@ Item {
                 SmartText {
                     x: 34; y: 29
                     width: parent.width - 70
+                    visible: !!entry.modelData.content
+                    text: entry.modelData.content ?? ""
+                    opacity: 0.92
+                }
+                SmartText {
+                    x: 34; y: parent.height - 23
+                    width: parent.width - 70
                     opacity: 0.72
                     text: entry.modelData.meta
                 }
-                SmartText { anchors.right: parent.right; anchors.rightMargin: 14; y: 15; text: panel.tab === 2 ? "›" : panel.tab === 3 ? "↗" : entry.modelData.done ? "✓" : "○" }
+                SmartText { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: panel.tab === 2 ? "›" : panel.tab === 3 ? "↗" : entry.modelData.done ? "✓" : "○" }
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
@@ -294,6 +336,133 @@ Item {
             anchors.bottom: parent.bottom
             text: catalog.t("progress").arg(Commons.I18n.formatNumber(panel.current ? panel.selection + 1 : 0))
                 .arg(Commons.I18n.formatNumber(panel.filtered.length))
+        }
+    }
+    Loader {
+        id: editor
+        anchors.fill: parent
+        active: false
+        focus: active
+        onLoaded: item.start()
+        sourceComponent: Column {
+            id: form
+            spacing: 12
+            enabled: !panel.saving
+            Shortcut {
+                sequences: ["Ctrl+Return", "Ctrl+Enter"]
+                enabled: editor.active && !panel.saving
+                onActivated: form.submit()
+            }
+            function start() { title.forceActiveFocus() }
+            function submit() {
+                if (panel.saving) return
+                if (!title.text.trim()) {
+                    title.forceActiveFocus()
+                    return
+                }
+                const date = due.text.trim()
+                if (date) {
+                    const parsed = new Date(date + "T00:00:00Z")
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000")
+                            || isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+                        panel.message = catalog.t("invalidDate")
+                        due.forceActiveFocus()
+                        return
+                    }
+                }
+                panel.message = ""
+                panel.createTodo({title: title.text, description: description.text,
+                    priority: priority.value, due_date: date})
+            }
+            component Field: TextField {
+                height: 38
+                color: Commons.Color.foreground
+                font.family: Commons.Style.font.family
+                placeholderTextColor: Commons.Util.alpha(color, 0.6)
+                background: Rectangle {
+                    radius: 8
+                    color: Commons.Util.alpha(Commons.Color.foreground, 0.07)
+                    border.color: parent.activeFocus ? Commons.Color.accent : "transparent"
+                }
+            }
+            SmartText { text: catalog.t("todoTitle"); font.pixelSize: 16 }
+            Field { id: title; KeyNavigation.backtab: cancelButton; KeyNavigation.tab: description; width: parent.width; onAccepted: form.submit() }
+            SmartText { text: catalog.t("description") }
+            ScrollView {
+                width: parent.width
+                height: Math.max(60, Math.min(180, form.height - 370))
+                TextArea {
+                    id: description
+                    KeyNavigation.priority: KeyNavigation.BeforeItem
+                    KeyNavigation.tab: priority
+                    KeyNavigation.backtab: title
+                    wrapMode: TextEdit.Wrap
+                    color: Commons.Color.foreground
+                    font.family: Commons.Style.font.family
+                    background: Rectangle {
+                        radius: 8
+                        color: Commons.Util.alpha(Commons.Color.foreground, 0.07)
+                        border.color: description.activeFocus ? Commons.Color.accent : "transparent"
+                    }
+                }
+            }
+            SmartText { text: catalog.t("todoPriority") }
+            Row {
+                id: priority
+                readonly property var options: ["low", "medium", "high"]
+                property int choice: 1
+                readonly property string value: options[choice]
+                KeyNavigation.tab: due
+                KeyNavigation.backtab: description
+                Keys.onPressed: event => {
+                    if (event.modifiers !== Qt.NoModifier) return
+                    if (event.key === Qt.Key_H) choice = (choice + options.length - 1) % options.length
+                    else if (event.key === Qt.Key_L) choice = (choice + 1) % options.length
+                    else return
+                    event.accepted = true
+                }
+                spacing: 8
+                Repeater {
+                    model: priority.options
+                    Action {
+                        required property string modelData
+                        required property int index
+                        label: catalog.t(modelData)
+                        border.width: priority.activeFocus ? 3 : 1
+                        border.color: priority.value === modelData ? Commons.Color.accent : "transparent"
+                        onExecute: { priority.choice = index; priority.forceActiveFocus() }
+                    }
+                }
+            }
+            SmartText { text: catalog.t("due") }
+            Field { id: due; KeyNavigation.backtab: priority; KeyNavigation.tab: createButton.enabled ? createButton : cancelButton; width: parent.width; placeholderText: "YYYY-MM-DD"; onAccepted: form.submit() }
+            component FormButton: Action {
+                border.color: activeFocus ? Commons.Color.accent : "transparent"
+                border.width: 2
+                Keys.onReturnPressed: execute()
+                Keys.onEnterPressed: execute()
+                Keys.onSpacePressed: execute()
+            }
+            Row {
+                spacing: 8
+                FormButton {
+                    id: createButton
+                    KeyNavigation.tab: cancelButton
+                    KeyNavigation.backtab: due
+                    label: catalog.t("createTodo")
+                    enabled: !!title.text.trim()
+                    opacity: enabled ? 1 : 0.45
+                    onExecute: form.submit()
+                }
+                FormButton {
+                    id: cancelButton
+                    KeyNavigation.tab: title
+                    KeyNavigation.backtab: createButton.enabled ? createButton : due
+                    label: catalog.t("cancelTodo")
+                    onExecute: panel.closeEditor()
+                }
+            }
+            SmartText { width: parent.width; text: panel.saving ? catalog.t("saving") : panel.message || catalog.t("todoHelp") }
         }
     }
     Loader {

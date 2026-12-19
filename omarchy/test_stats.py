@@ -22,6 +22,26 @@ class DashboardTests(unittest.TestCase):
         self.response = self.conn.getresponse.return_value
         self.response.status = 200
 
+    def test_create_todo(self):
+        stats.SESSION.write_text("token")
+        self.response.status = 201
+        self.response.read.return_value = b'{"data":{"id":9}}'
+        form = dict(title="Study", description="Notes\n中文", priority="high", due_date="2028-02-29")
+        self.assertEqual(stats.create_todo(form), {"success": True})
+        self.conn.request.assert_called_once_with(
+            url="/api/todos", method="POST", body=json.dumps(form),
+            headers={"Authorization": "Bearer token", "Content-Type": "application/json"})
+        self.response.status = 401
+        with self.assertRaises(PermissionError):
+            stats.create_todo(dict(form, description="", priority="medium", due_date=""))
+
+    def test_invalid_todo_is_not_sent(self):
+        form = dict(title="Study", description="", priority="medium", due_date="")
+        for invalid in (dict(title="  "), dict(priority="urgent"), dict(due_date="2027-02-29")):
+            with self.assertRaises(ValueError):
+                stats.create_todo({**form, **invalid})
+        self.conn.request.assert_not_called()
+
     def test_login_and_stats(self):
         self.response.read.return_value = b'{"data":{"token":"test"}}'
         with patch("builtins.input", return_value="demo@example.org"), \
@@ -75,7 +95,15 @@ class DashboardTests(unittest.TestCase):
             json.dumps({"data": [dict(todo, id=101)]}).encode()]
         items = stats.module({}, "todos")
         self.assertEqual(len(items), 101)
-        self.assertEqual(items[-1], dict(title="Work", id=101, done=False, meta="high"))
+        self.assertEqual(items[-1], dict(title="Work", id=101, done=False, meta="high", content="private"))
+
+    def test_checkin_preview(self):
+        tasks = [dict(id=1, schedule_name="Read\nChapter 3\nTake notes", task_date="2026-12-19"),
+                 dict(id=2, schedule_name="Walk", task_date="2026-12-18")]
+        self.response.read.return_value = json.dumps({"data": {"tasks": tasks}}).encode()
+        items = stats.module({}, "checkins")
+        self.assertEqual([(i["title"], i["content"]) for i in items],
+                         [("Read", "Chapter 3 Take notes"), ("Walk", "2026-12-18")])
 
     def test_completion(self):
         stats.SESSION.write_text("test")

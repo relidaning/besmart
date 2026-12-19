@@ -45,6 +45,20 @@ Scope {
         id: writer
         property int page: -1
         property double recordId: 0
+        property string payload: ""
+        stdinEnabled: true
+        onStarted: {
+            if (payload) write(payload + "\n")
+            payload = ""
+        }
+        function createTodo(form) {
+            if (!root.allowed || !root.expanded || running || root.tab !== 1) return
+            page = 1
+            recordId = 0
+            payload = JSON.stringify(form)
+            command = [...reader.command, "--create-todo"]
+            running = true
+        }
         function finish(index, ident, rating = "") {
             if (!root.allowed || !root.expanded || running || index !== root.tab
                     || ![0, 1, 2].includes(index) || !Number.isSafeInteger(ident) || ident <= 0) return
@@ -112,7 +126,7 @@ Scope {
         color: Commons.Util.alpha(Commons.Color.background, 0.74 * reveal)
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "dashboard-besmart"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: root.expanded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         Shortcut {
             sequence: "Escape"
             enabled: window.visible && !moduleLoader.active
@@ -141,6 +155,7 @@ Scope {
                 active: root.expanded && root.tab >= 0 && !!root.stats?.checkins
                 sourceComponent: Modules {
                     saving: writer.running
+                    onCreateTodo: form => writer.createTodo(form)
                     onRate: (ident, rating) => writer.finish(2, ident, rating)
                     onComplete: (index, ident) => writer.finish(index, ident)
                     stats: root.stats

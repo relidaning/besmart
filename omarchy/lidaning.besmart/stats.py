@@ -19,14 +19,14 @@ FIELDS = {
 }
 
 
-def request(path, *, limit=16384, raw=False, **options):
+def request(path, *, expected=200, limit=16384, raw=False, **options):
     conn = http.client.HTTPConnection("127.0.0.1", 5090, timeout=5)
     try:
         conn.request(url="/api/" + path, **options)
         response = conn.getresponse()
         if response.status in (401, 403):
             raise PermissionError
-        if response.status != 200:
+        if response.status != expected:
             raise ValueError
         body = response.read(limit + 1)
         if len(body) > limit:
@@ -117,7 +117,7 @@ def calendar(headers, today):
 
 
 def module(headers, key):
-    # Load only the selected tab. Do not send notes, descriptions or vault paths to QML.
+    # Load only the selected tab. Keep review notes and vault paths out of list previews.
     paths = {"checkins": "checkins/today", "todos": "todos?completed=false&limit=100",
              "reviews": "reviews/due?limit=500", "studyplans": "plans"}
     path = paths[key]
@@ -139,7 +139,14 @@ def module(headers, key):
                      "reviews": "course_name", "studyplans": "name"}[key]]
         meta = {"checkins": ("schedule_type", "category"), "todos": ("priority", "due_date"),
                 "reviews": ("planned_date",), "studyplans": ("start_date", "end_date")}[key]
-        items.append(dict(id=ident, title=label(title), done=bool(row.get("is_completed")),
+        content = ""
+        if key == "todos":
+            content = label(row.get("description") or "")
+        elif key == "checkins":
+            lines = title.strip().splitlines()
+            title = lines[0] if lines else ""
+            content = label(" ".join(lines[1:])) or label(row.get("task_date") or "")
+        items.append(dict(id=ident, title=label(title), content=content, done=bool(row.get("is_completed")),
                           meta=" · ".join(label(row[k]) for k in meta if row.get(k))))
     return sorted(items, key=lambda item: item["done"])
 
@@ -148,6 +155,22 @@ def auth_headers():
     if not SESSION.exists():
         raise PermissionError
     return {"Authorization": "Bearer " + SESSION.read_text().strip()}
+
+
+def create_todo(form):
+    if not isinstance(form, dict) or not all(isinstance(form.get(k), str)
+            for k in ("title", "description", "priority", "due_date")):
+        raise ValueError
+    if not form["title"].strip() or form["priority"] not in ("low", "medium", "high"):
+        raise ValueError
+    due = form["due_date"]
+    if due and date.fromisoformat(due).isoformat() != due:
+        raise ValueError
+    body = json.dumps({k: form[k] for k in ("title", "description", "priority", "due_date")})
+    todo = request("todos", method="POST", expected=201, limit=1048576, body=body,
+                   headers={**auth_headers(), "Content-Type": "application/json"})
+    validate_id(todo["id"])
+    return {"success": True}
 
 
 def validate_id(ident):
@@ -300,6 +323,7 @@ if __name__ == "__main__":
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--login", action="store_true")
     action.add_argument("--module", choices=FIELDS)
+    action.add_argument("--create-todo", action="store_true")
     action.add_argument("--complete", nargs=2, metavar=("MODULE", "ID"))
     action.add_argument("--review", type=int)
     action.add_argument("--rate", nargs=2, metavar=("ID", "RATING"))
@@ -312,6 +336,8 @@ if __name__ == "__main__":
             print(json.dumps(review_detail(args.review)))
         elif args.rate:
             print(json.dumps(rate(int(args.rate[0]), args.rate[1])))
+        elif args.create_todo:
+            print(json.dumps(create_todo(json.loads(input()))))
         elif args.complete:
             print(json.dumps(complete(args.complete[0], int(args.complete[1]))))
         elif args.module:
@@ -322,7 +348,7 @@ if __name__ == "__main__":
         if args.login:
             parser.error("Check your credentials, email verification and file permissions.")
         print('{"error":"login"}')
-    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RecursionError):
+    except (EOFError, OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RecursionError):
         if args.login:
             parser.error("Could not connect to BeSmart or save the session.")
         print('{"error":"offline"}')
