@@ -20,3 +20,5 @@ data/
 .env
 .env.local
 mkcert/
+
+/runtime-db/
