@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
 import bash from 'react-syntax-highlighter/dist/esm/languages/prism/bash';
@@ -448,7 +448,10 @@ export default function ReviewContent() {
   );
   // Memoized: new component types on every render would remount every heading whenever
   // the breadcrumb updates, leaving the scroll handler measuring detached elements.
-  const mdComponents = useMemo(() => ({
+  const mdComponents = useMemo<Components>(() => ({
+    a: ({ node: _node, ...props }) => isNews && props.href && !props.href.startsWith('#')
+      ? <a {...props} target="_blank" rel="noopener noreferrer" />
+      : <a {...props} />,
     img: VaultImage,
     h1: heading('h1'), h2: heading('h2'), h3: heading('h3'),
     h4: heading('h4'), h5: heading('h5'), h6: heading('h6'),
@@ -481,7 +484,7 @@ export default function ReviewContent() {
       }
       return <code className={className} {...rest}>{children}</code>;
     },
-  }), [resolvedTheme]);
+  }), [isNews, resolvedTheme]);
 
   if (loading) return <PageSpinner />;
   const obsidianUris = (data?.obsidian_uris ?? []) as string[];
