@@ -25,6 +25,7 @@ services:
       - 'JWT_SECRET=${JWT_SECRET:?set it in .env (see .env.example)}'
       - 'VAULT_PATH=/vault'
       - 'VAULT_NAME=lidaning'
+      - 'DIARY_DIR=${DIARY_DIR:-0_lidaning/20_Diaries}'
       - 'VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:?set it in .env (see .env.example)}'
       - 'VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:?set it in .env (see .env.example)}'
       - 'VAPID_EMAIL=re453882101@gmail.com'
