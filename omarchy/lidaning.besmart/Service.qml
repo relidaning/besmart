@@ -51,12 +51,12 @@ Scope {
             if (payload) write(payload + "\n")
             payload = ""
         }
-        function createTodo(form) {
-            if (!root.allowed || !root.expanded || running || root.tab !== 1) return
-            page = 1
+        function createEntry(index, form) {
+            if (!root.allowed || !root.expanded || running || root.tab !== index || ![0, 1].includes(index)) return
+            page = index
             recordId = 0
             payload = JSON.stringify(form)
-            command = [...reader.command, "--create-todo"]
+            command = [...reader.command, index === 0 ? "--diary" : "--create-todo"]
             running = true
         }
         function finish(index, ident, rating = "") {
@@ -155,7 +155,7 @@ Scope {
                 active: root.expanded && root.tab >= 0 && !!root.stats?.checkins
                 sourceComponent: Modules {
                     saving: writer.running
-                    onCreateTodo: form => writer.createTodo(form)
+                    onCreateEntry: (page, form) => writer.createEntry(page, form)
                     onRate: (ident, rating) => writer.finish(2, ident, rating)
                     onComplete: (index, ident) => writer.finish(index, ident)
                     stats: root.stats

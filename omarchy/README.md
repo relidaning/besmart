@@ -48,6 +48,7 @@ on demand. Filter titles and details locally, or use Refresh to reload.
 | `gg` / `G` | First / last item |
 | `Ctrl+d` / `Ctrl+u` | Half a page down / up |
 | `/` | Filter by title or details. Enter or Escape returns to the filtered list |
+| `d` | Write today’s diary entry from Check-ins |
 | `a` | Open New Todo from the Todos list |
 | `Space` | Finish a check-in or todo, or open the selected review or plan |
 | `r` | Refresh the list and dashboard |
@@ -56,6 +57,11 @@ on demand. Filter titles and details locally, or use Refresh to reload.
 
 The preview line shows the todo description or the remaining lines of a
 check-in name. Single-line check-ins show the task date. Filtering includes previews.
+
+In Check-ins, click **Diary** or press `d`. Enter adds a line. Press
+Ctrl+Enter or click **Add to diary** to append a timestamped entry
+(up to 4,000 characters). Escape cancels. For photos or weekly, monthly
+and yearly entries, choose **Web** and then **Diary**.
 
 In Todos, click **+ New Todo** or press `a`. Enter a title and optionally
 add a description, change the default medium priority or enter a due date

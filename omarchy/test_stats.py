@@ -22,6 +22,25 @@ class DashboardTests(unittest.TestCase):
         self.response = self.conn.getresponse.return_value
         self.response.status = 200
 
+    def test_daily_diary(self):
+        stats.SESSION.write_text("token")
+        self.response.read.return_value = b'{"success":true,"path":"private","heading":"today"}'
+        text = "First line\n中文"
+        self.assertEqual(stats.add_diary({"text": text, "type": "weekly"}), {"success": True})
+        self.conn.request.assert_called_once_with(
+            url="/api/checkins/diary", method="POST",
+            body=json.dumps(dict(text=text, type="daily", previous=False, photos=[])),
+            headers={"Authorization": "Bearer token", "Content-Type": "application/json"})
+        self.response.status = 401
+        with self.assertRaises(PermissionError):
+            stats.add_diary({"text": text})
+
+    def test_invalid_diary(self):
+        for text in (None, "   ", "a" * 4001, "😀" * 2001):
+            with self.assertRaises(ValueError):
+                stats.add_diary({"text": text})
+        self.conn.request.assert_not_called()
+
     def test_create_todo(self):
         stats.SESSION.write_text("token")
         self.response.status = 201

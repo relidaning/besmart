@@ -1,4 +1,10 @@
 {
+    "diary": "Diary (D)",
+    "todayDiary": "Today’s diary · Saved with the time",
+    "addDiary": "Add to diary",
+    "diarySaved": "Added to your diary",
+    "diaryFailed": "Save unconfirmed. Check your diary before retrying.",
+    "diaryHelp": "%1 / 4000    Ctrl+Enter  Add to diary    Esc  Cancel",
     "newTodo": "+ New Todo (A)",
     "todoHelp": "Tab / Shift+Tab  Move    h / l  Priority    Ctrl+Enter  Create    Esc  Cancel",
     "created": "Todo created",

@@ -11,9 +11,9 @@ Item {
     required property var stats
     required property int tab
     signal dismiss()
-    signal createTodo(var form)
-    function newTodo() {
-        if (tab !== 1 || saving) return
+    signal createEntry(int page, var form)
+    function newEntry() {
+        if (![0, 1].includes(tab) || saving) return
         clearMessage.stop()
         message = ""
         editor.active = true
@@ -71,16 +71,16 @@ Item {
         }
     }
     function finished(page, response, ident) {
-        if (page === 1 && ident === 0) {
+        if (ident === 0 && (page === 0 || page === 1)) {
             if (response.success) {
-                if (editor.active) {
+                if (editor.active && tab === page) {
                     closeEditor()
-                    search.clear()
+                    if (page === 1) search.clear()
                 }
-                if (tab === 1) load()
-                message = catalog.t("created")
+                if (page === 1 && tab === 1) load()
+                message = catalog.t(page === 0 ? "diarySaved" : "created")
             } else {
-                message = catalog.t(response.error === "login" ? "login" : "createFailed")
+                message = catalog.t(response.error === "login" ? "login" : page === 0 ? "diaryFailed" : "createFailed")
             }
             clearMessage.restart()
             return
@@ -120,7 +120,7 @@ Item {
         } else if (mods === Qt.ShiftModifier && key === Qt.Key_G) {
             moveTo(filtered.length - 1)
         } else if (mods !== Qt.NoModifier) return
-        else if (key === Qt.Key_A && tab === 1) newTodo()
+        else if ((key === Qt.Key_D && tab === 0) || (key === Qt.Key_A && tab === 1)) newEntry()
         else if (key === Qt.Key_G) {
             if (gg) moveTo(0)
             else prefix.start()
@@ -212,7 +212,8 @@ Item {
         Row {
             anchors.right: parent.right
             spacing: 7
-            Action { visible: panel.tab === 1; label: catalog.t("newTodo"); onExecute: panel.newTodo() }
+            Action { visible: panel.tab === 0; label: catalog.t("diary"); onExecute: panel.newEntry() }
+            Action { visible: panel.tab === 1; label: catalog.t("newTodo"); onExecute: panel.newEntry() }
             Action { label: catalog.t("web"); onExecute: panel.openWeb(0) }
             Action { label: "×"; onExecute: panel.dismiss() }
         }
@@ -353,9 +354,16 @@ Item {
                 enabled: editor.active && !panel.saving
                 onActivated: form.submit()
             }
-            function start() { title.forceActiveFocus() }
+            readonly property bool diary: panel.tab === 0
+            readonly property int lengthUsed: description.text.trim().length
+            function start() { (diary ? description : title).forceActiveFocus() }
             function submit() {
                 if (panel.saving) return
+                if (diary) {
+                    if (lengthUsed > 0 && lengthUsed <= 4000)
+                        panel.createEntry(0, {text: description.text.trim()})
+                    return
+                }
                 if (!title.text.trim()) {
                     title.forceActiveFocus()
                     return
@@ -371,7 +379,7 @@ Item {
                     }
                 }
                 panel.message = ""
-                panel.createTodo({title: title.text, description: description.text,
+                panel.createEntry(1, {title: title.text, description: description.text,
                     priority: priority.value, due_date: date})
             }
             component Field: TextField {
@@ -385,17 +393,17 @@ Item {
                     border.color: parent.activeFocus ? Commons.Color.accent : "transparent"
                 }
             }
-            SmartText { text: catalog.t("todoTitle"); font.pixelSize: 16 }
-            Field { id: title; KeyNavigation.backtab: cancelButton; KeyNavigation.tab: description; width: parent.width; onAccepted: form.submit() }
-            SmartText { text: catalog.t("description") }
+            SmartText { visible: !form.diary; text: catalog.t("todoTitle"); font.pixelSize: 16 }
+            Field { visible: !form.diary; id: title; KeyNavigation.backtab: cancelButton; KeyNavigation.tab: description; width: parent.width; onAccepted: form.submit() }
+            SmartText { text: catalog.t(form.diary ? "todayDiary" : "description") }
             ScrollView {
                 width: parent.width
-                height: Math.max(60, Math.min(180, form.height - 370))
+                height: form.diary ? Math.max(60, form.height - 140) : Math.max(60, Math.min(180, form.height - 370))
                 TextArea {
                     id: description
                     KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.tab: priority
-                    KeyNavigation.backtab: title
+                    KeyNavigation.tab: form.diary ? (createButton.enabled ? createButton : cancelButton) : priority
+                    KeyNavigation.backtab: form.diary ? cancelButton : title
                     wrapMode: TextEdit.Wrap
                     color: Commons.Color.foreground
                     font.family: Commons.Style.font.family
@@ -406,9 +414,10 @@ Item {
                     }
                 }
             }
-            SmartText { text: catalog.t("todoPriority") }
+            SmartText { visible: !form.diary; text: catalog.t("todoPriority") }
             Row {
                 id: priority
+                visible: !form.diary
                 readonly property var options: ["low", "medium", "high"]
                 property int choice: 1
                 readonly property string value: options[choice]
@@ -434,8 +443,8 @@ Item {
                     }
                 }
             }
-            SmartText { text: catalog.t("due") }
-            Field { id: due; KeyNavigation.backtab: priority; KeyNavigation.tab: createButton.enabled ? createButton : cancelButton; width: parent.width; placeholderText: "YYYY-MM-DD"; onAccepted: form.submit() }
+            SmartText { visible: !form.diary; text: catalog.t("due") }
+            Field { visible: !form.diary; id: due; KeyNavigation.backtab: priority; KeyNavigation.tab: createButton.enabled ? createButton : cancelButton; width: parent.width; placeholderText: "YYYY-MM-DD"; onAccepted: form.submit() }
             component FormButton: Action {
                 border.color: activeFocus ? Commons.Color.accent : "transparent"
                 border.width: 2
@@ -448,21 +457,21 @@ Item {
                 FormButton {
                     id: createButton
                     KeyNavigation.tab: cancelButton
-                    KeyNavigation.backtab: due
-                    label: catalog.t("createTodo")
-                    enabled: !!title.text.trim()
+                    KeyNavigation.backtab: form.diary ? description : due
+                    label: catalog.t(form.diary ? "addDiary" : "createTodo")
+                    enabled: form.diary ? form.lengthUsed > 0 && form.lengthUsed <= 4000 : !!title.text.trim()
                     opacity: enabled ? 1 : 0.45
                     onExecute: form.submit()
                 }
                 FormButton {
                     id: cancelButton
-                    KeyNavigation.tab: title
-                    KeyNavigation.backtab: createButton.enabled ? createButton : due
+                    KeyNavigation.tab: form.diary ? description : title
+                    KeyNavigation.backtab: createButton.enabled ? createButton : form.diary ? description : due
                     label: catalog.t("cancelTodo")
                     onExecute: panel.closeEditor()
                 }
             }
-            SmartText { width: parent.width; text: panel.saving ? catalog.t("saving") : panel.message || catalog.t("todoHelp") }
+            SmartText { width: parent.width; text: panel.saving ? catalog.t("saving") : panel.message || (form.diary ? catalog.t("diaryHelp").arg(form.lengthUsed) : catalog.t("todoHelp")) }
         }
     }
     Loader {

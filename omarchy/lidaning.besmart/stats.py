@@ -157,6 +157,18 @@ def auth_headers():
     return {"Authorization": "Bearer " + SESSION.read_text().strip()}
 
 
+def add_diary(form):
+    text = form.get("text") if isinstance(form, dict) else None
+    if not isinstance(text, str) or not text.strip() or len(text.strip().encode("utf-16-le")) > 8000:
+        raise ValueError
+    body = json.dumps(dict(text=text.strip(), type="daily", previous=False, photos=[]))
+    result = request("checkins/diary", method="POST", raw=True, body=body,
+                     headers={**auth_headers(), "Content-Type": "application/json"})
+    if result["success"] is not True:
+        raise ValueError
+    return {"success": True}
+
+
 def create_todo(form):
     if not isinstance(form, dict) or not all(isinstance(form.get(k), str)
             for k in ("title", "description", "priority", "due_date")):
@@ -323,6 +335,7 @@ if __name__ == "__main__":
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--login", action="store_true")
     action.add_argument("--module", choices=FIELDS)
+    action.add_argument("--diary", action="store_true")
     action.add_argument("--create-todo", action="store_true")
     action.add_argument("--complete", nargs=2, metavar=("MODULE", "ID"))
     action.add_argument("--review", type=int)
@@ -336,6 +349,8 @@ if __name__ == "__main__":
             print(json.dumps(review_detail(args.review)))
         elif args.rate:
             print(json.dumps(rate(int(args.rate[0]), args.rate[1])))
+        elif args.diary:
+            print(json.dumps(add_diary(json.loads(input()))))
         elif args.create_todo:
             print(json.dumps(create_todo(json.loads(input()))))
         elif args.complete:
