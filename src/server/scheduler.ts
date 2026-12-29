@@ -1,6 +1,7 @@
+import { logEvent } from './log.js';
 import db from './database.js';
 import { localDate, effectiveDate, effectiveDayBounds } from './date.js';
-import { intervalFor } from './fsrs.js';
+import { scheduledDays } from './fsrs.js';
 
 
 const PERIOD_TYPES = ['weekly', 'monthly', 'seasonly', 'yearly'] as const;
@@ -122,7 +123,7 @@ export function scheduleJob() {
     // This replaced a legacy job that re-derived "next" reviews from a fixed
     // 1/3/7/15/30/60/120/240-day ladder, a second scheduler that fought FSRS.
     const orphans = db.prepare(`
-      SELECT c.id, c.fsrs_stability, c.fsrs_last_review,
+      SELECT c.id, c.fsrs_reps, c.fsrs_stability, c.fsrs_last_review,
         (SELECT MAX(reviewed_times) FROM review_records WHERE course_id = c.id) AS times
       FROM review_courses c
       WHERE c.excluded_at IS NULL
@@ -133,17 +134,19 @@ export function scheduleJob() {
       'INSERT INTO review_records (course_id, is_reviewed, reviewed_times, planned_date, interval_days) VALUES (?, 0, ?, ?, ?)'
     );
     for (const c of orphans) {
-      const interval = c.fsrs_stability ? intervalFor(c.fsrs_stability) : 1;
+      const interval = c.fsrs_stability ? scheduledDays(c.fsrs_stability, c.id, c.fsrs_reps) : 1;
       const due = new Date(`${c.fsrs_last_review ?? today}T12:00:00`);
       due.setDate(due.getDate() + interval);
       insertRecord.run(c.id, (c.times ?? 0) + 1, localDate(due), interval);
     }
+    logEvent("Scheduler completed, recovered reviews=" + orphans.length);
   });
 
   try {
     run();
     console.log('Scheduler job completed');
   } catch (err) {
+    logEvent("Scheduler failed", err);
     console.error('Scheduler error:', err);
   }
 

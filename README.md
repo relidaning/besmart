@@ -74,3 +74,13 @@ database uses WAL and needs its companion files and SQLite file locks.
 | `GOOGLE_CLIENT_ID/SECRET` | No | Google OAuth |
 | `GITHUB_CLIENT_ID/SECRET` | No | GitHub OAuth |
 | `WECHAT_APP_ID/SECRET` | No | WeChat OAuth |
+
+### Review scheduling
+
+FSRS targets 90% recall. After interval spreading, BeSmart caps the gap at
+30 days for completed reviews 1–2, 90 for 3–4, 180 for 5–6 and 365 thereafter.
+The count includes the current rating. Again schedules tomorrow. The caps
+leave the memory estimate intact and apply when scheduling a new date.
+
+Server and scheduler events use UTC timestamps in `logs/YYYY-MM-DD.log`.
+Compose mounts this directory at `/app/logs`.

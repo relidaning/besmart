@@ -1,10 +1,11 @@
+import { logEvent } from '../log.js';
 import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import db from '../database.js';
 import { localDate } from '../date.js';
-import { review as fsrsReview, intervalFor, fuzzInterval, previewIntervals, retrievability, GRADE, type MemoryState } from '../fsrs.js';
+import { scheduleReview, previewIntervals, retrievability, GRADE, type MemoryState } from '../fsrs.js';
 import { plantForCourse, growFromReview, removePlantForCourse } from '../garden.js';
 import { awardXp, REVIEW_XP } from '../garden.js';
 
@@ -300,8 +301,7 @@ reviewRoutes.post('/records/:id/complete', (req, res) => {
   // to drop to 90%. "Again" (forgot) brings it back tomorrow.
   const today = localDate(new Date());
   const { state, elapsed } = memoryOf(record, today);
-  const next = fsrsReview(state, elapsed, grade);
-  const interval = grade === 1 ? 1 : fuzzInterval(intervalFor(next.stability), record.course_id * 31 + record.fsrs_reps);
+  const { next, interval } = scheduleReview(state, elapsed, grade, record.course_id, record.fsrs_reps);
 
   db.prepare('UPDATE review_records SET is_reviewed = 1, reviewed_date = ? WHERE id = ?').run(today, req.params.id);
   db.prepare(`
@@ -324,6 +324,7 @@ reviewRoutes.post('/records/:id/complete', (req, res) => {
   // The note's plant grows (it's planted now if the note predates the garden).
   const grew = growFromReview(userId, record.course_id, record.id, rating);
   if (xp && grew) xp.garden = grew;
+  logEvent("Review scheduled, days=" + interval);
   res.json({ success: true, xp, grew, next: { days: interval, date: localDate(nextDate) } });
 });
 
@@ -356,7 +357,7 @@ reviewRoutes.get('/records/:id/detail', (req, res) => {
       const { state, elapsed } = memoryOf(record, localDate(new Date()));
       return {
         // Next gap each rating button would give, and today's predicted recall.
-        preview: previewIntervals(state, elapsed),
+        preview: previewIntervals(state, elapsed, record.course_id, record.fsrs_reps),
         recall: state ? retrievability(elapsed, state.stability) : null,
         reps: record.fsrs_reps ?? 0,
         lapses: record.fsrs_lapses ?? 0,

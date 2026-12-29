@@ -1,3 +1,4 @@
+import { logEvent } from './log.js';
 import './types.js';
 import express from 'express';
 import cors from 'cors';
@@ -122,6 +123,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const server = app.listen(PORT, () => {
+  logEvent("Server started");
   console.log(`BeSmart server running on http://localhost:${PORT}`);
 });
 
@@ -133,11 +135,13 @@ let shuttingDown = false;
 function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
+  logEvent("Server shutting down");
   console.log(`${signal} received, shutting down`);
   const finish = () => {
     try {
       db.close();
     } catch (err) {
+      logEvent("Database close failed", err);
       console.error('Error closing database:', err);
     }
     process.exit(0);

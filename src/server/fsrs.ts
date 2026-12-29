@@ -77,11 +77,26 @@ export function fuzzInterval(days: number, seed: number) {
 
 export const GRADE: Record<string, Grade> = { again: 1, hard: 2, ok: 3, good: 3, easy: 4 };
 
+// Count the review just completed. Keep the full FSRS memory state even
+// when an early check-in is scheduled before the predicted retention date.
+export function scheduledDays(stability: number, courseId: number, completed: number) {
+  const limit = completed <= 2 ? 30 : completed <= 4 ? 90 : completed <= 6 ? 180 : MAXIMUM_INTERVAL;
+  const spread = fuzzInterval(intervalFor(stability), courseId * 31 + completed - 1);
+  return Math.min(limit, spread);
+}
+
+export function scheduleReview(state: MemoryState | null, elapsed: number, grade: Grade,
+                               courseId: number, priorReviews: number) {
+  const next = review(state, elapsed, grade);
+  const interval = grade === 1 ? 1 : scheduledDays(next.stability, courseId, priorReviews + 1);
+  return { next, interval };
+}
+
 /** The next interval each rating would give, for the rating buttons. */
-export function previewIntervals(state: MemoryState | null, elapsedDays: number) {
+export function previewIntervals(state: MemoryState | null, elapsedDays: number, courseId: number, priorReviews: number) {
   const out: Record<'again' | 'hard' | 'ok' | 'easy', number> = { again: 1, hard: 1, ok: 1, easy: 1 };
   for (const [k, g] of [['again', 1], ['hard', 2], ['ok', 3], ['easy', 4]] as const) {
-    out[k] = g === 1 ? 1 : intervalFor(review(state, elapsedDays, g).stability);
+    out[k] = scheduleReview(state, elapsedDays, g, courseId, priorReviews).interval;
   }
   return out;
 }
