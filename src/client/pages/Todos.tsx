@@ -120,6 +120,17 @@ export default function Todos() {
   useEffect(() => { fetchTodos(); }, [fetchTodos]);
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
+  useEffect(() => {
+    if (!showForm) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+        setShowForm(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showForm]);
+
   // Sentinel observer — rewire whenever hasMore/loadingMore changes
   useEffect(() => {
     if (observerRef.current) observerRef.current.disconnect();
