@@ -229,7 +229,7 @@ export function computeStreak(userId: number): number {
 }
 
 // ── Diary ─────────────────────────────────────────────────────────────────────
-// A diary entry appended to the vault's diary folder (0_lidaning/Diaries), written
+// A diary entry appended to the configured diary folder, written
 // the way the monthly note's other snippets are: "- HH:MM **Diary**" (**Weekly**,
 // **Monthly**, **Yearly** for the longer kinds), then each line of the text as an
 // indented sub-item; a later entry of the same kind in the same period adds its
@@ -238,7 +238,7 @@ export function computeStreak(userId: number): number {
 // in date order by the day their period ends, so last week's diary written today
 // lands before today's heading. shared/diary.ts decides the note and the heading.
 
-const DIARY_DIR = process.env.DIARY_DIR ?? '0_lidaning/Diaries';
+const DIARY_DIR = process.env.DIARY_DIR?.trim() || '0_lidaning/20_Diaries';
 const DIARY_MAX = { daily: 4000, weekly: 20000, monthly: 20000, yearly: 20000 };
 // Photos are uploaded one per request (the client shrinks each to a JPEG first, so
 // any number fits under the body limit) into an attachs/ folder beside the note,

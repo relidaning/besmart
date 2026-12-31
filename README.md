@@ -67,7 +67,7 @@ database uses WAL and needs its companion files and SQLite file locks.
 | `JWT_SECRET` | Yes | Secret for signing JWTs |
 | `APP_URL` | Yes | Public base URL (e.g. `http://localhost:5090`) |
 | `VAULT_PATH` | No | Path to Obsidian vault (mounted as `/vault` in Docker) |
-| `DIARY_DIR` | No | Vault-relative diary folder for entries and photos. Compose defaults to `0_lidaning/20_Diaries`. |
+| `DIARY_DIR` | No | Vault-relative diary folder for entries and photos. Both the server and Compose default to `0_lidaning/20_Diaries`. |
 | `VAULT_NAME` | No | Vault name shown in UI |
 | `DAY_START_HOUR` | No | Hour at which the new day starts (default: 6) |
 | `SMTP_*` | No | Email verification (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) |
