@@ -59,6 +59,16 @@ Scope {
             command = [...reader.command, index === 0 ? "--diary" : "--create-todo"]
             running = true
         }
+        function finishPlanTask(taskId) {
+            const planId = moduleLoader.item?.planId
+            if (!root.allowed || !root.expanded || running || root.tab !== 3
+                    || !Number.isSafeInteger(planId) || planId <= 0
+                    || !Number.isSafeInteger(taskId) || taskId <= 0) return
+            page = 3
+            recordId = planId
+            command = [...reader.command, "--complete-plan-task", String(planId), String(taskId)]
+            running = true
+        }
         function finish(index, ident, rating = "") {
             if (!root.allowed || !root.expanded || running || index !== root.tab
                     || ![0, 1, 2].includes(index) || !Number.isSafeInteger(ident) || ident <= 0) return
@@ -157,6 +167,7 @@ Scope {
                     saving: writer.running
                     onCreateEntry: (page, form) => writer.createEntry(page, form)
                     onRate: (ident, rating) => writer.finish(2, ident, rating)
+                    onCompletePlanTask: taskId => writer.finishPlanTask(taskId)
                     onComplete: (index, ident) => writer.finish(index, ident)
                     stats: root.stats
                     tab: root.tab

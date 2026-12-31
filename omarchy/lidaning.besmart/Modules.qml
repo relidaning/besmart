@@ -24,8 +24,11 @@ Item {
         forceActiveFocus()
     }
     signal rate(double ident, string rating)
+    signal completePlanTask(double taskId)
+    property double planId: 0
     property double reviewId: 0
     function backToList() {
+        planId = 0
         reviewId = 0
         forceActiveFocus()
         moveTo(selection)
@@ -64,7 +67,7 @@ Item {
         if (tab === 2) {
             reviewId = current.id
         } else if (tab === 3) {
-            openWeb(current.id)
+            planId = current.id
         } else if (!current.done) {
             message = ""
             complete(tab, current.id)
@@ -83,6 +86,10 @@ Item {
                 message = catalog.t(response.error === "login" ? "login" : page === 0 ? "diaryFailed" : "createFailed")
             }
             clearMessage.restart()
+            return
+        }
+        if (page === 3 && planId === ident) {
+            planDetail.item?.finished(response)
             return
         }
         if (page === 2 && reviewId === ident) {
@@ -110,7 +117,7 @@ Item {
             event.accepted = true
             return
         }
-        if (reviewId || search.activeFocus) return
+        if (reviewId || planId || search.activeFocus) return
         const key = event.key
         const mods = event.modifiers
         const gg = prefix.running && key === Qt.Key_G
@@ -157,6 +164,7 @@ Item {
     }
     onTabChanged: {
         if (editor?.active) closeEditor()
+        planId = 0
         reviewId = 0
         result = null
         selection = 0
@@ -203,7 +211,7 @@ Item {
     }
     Item {
         anchors.fill: parent
-        visible: !panel.reviewId && !editor.active
+        visible: !panel.planId && !panel.reviewId && !editor.active
         SmartText {
             font.pixelSize: 23
             font.bold: true
@@ -310,7 +318,7 @@ Item {
                     opacity: 0.72
                     text: entry.modelData.meta
                 }
-                SmartText { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: panel.tab === 2 ? "›" : panel.tab === 3 ? "↗" : entry.modelData.done ? "✓" : "○" }
+                SmartText { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: panel.tab >= 2 ? "›" : entry.modelData.done ? "✓" : "○" }
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
@@ -485,6 +493,20 @@ Item {
             strings: catalog
             onBack: panel.backToList()
             onGrade: rating => panel.rate(panel.reviewId, rating)
+        }
+    }
+    Loader {
+        id: planDetail
+        active: panel.planId > 0
+        focus: active
+        anchors.fill: parent
+        sourceComponent: Plan {
+            recordId: panel.planId
+            saving: panel.saving
+            onCompleteTask: taskId => panel.completePlanTask(taskId)
+            strings: catalog
+            onBack: panel.backToList()
+            onWeb: panel.openWeb(panel.planId)
         }
     }
 }

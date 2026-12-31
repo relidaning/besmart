@@ -72,9 +72,11 @@ from anywhere in the form. Escape cancels. Saving clears the filter and refreshe
 
 Space saves completion immediately through BeSmart’s regular API. It
 never reopens a finished task. The plugin refreshes after saving. Reload
-an already open web page to see changes. Selecting a plan
-opens its detail page at `http://127.0.0.1:5090` in the default browser,
-which requires its own sign-in.
+an already open web page to see changes. Click a plan or press Space to read its description,
+nested tasks, dates and completion status inside the panel. Use j/k to move, Space to finish the selected
+task (groups reflect their subtasks automatically),
+r to refresh and Esc, Backspace or q to return to the filtered list.
+Choose Web to edit the plan in the browser.
 
 ### Review reader
 

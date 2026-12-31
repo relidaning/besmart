@@ -151,6 +151,41 @@ def module(headers, key):
     return sorted(items, key=lambda item: item["done"])
 
 
+def plan_detail(ident):
+    validate_id(ident)
+    plan = request(f"plans/{ident}", method="GET", headers=auth_headers(), limit=4194304)
+    if plan["id"] != ident:
+        raise ValueError
+    children = {}
+    for task in sorted(plan["tasks"], key=lambda row: row["sort_order"]):
+        children.setdefault(task["parent_task_id"], []).append(task)
+    items = []
+    stack = [(task, 0) for task in reversed(children.get(None, []))]
+    seen = set()
+    while stack:
+        task, depth = stack.pop()
+        key = task["id"]
+        validate_id(key)
+        if key in seen:
+            raise ValueError
+        seen.add(key)
+        nested = children.get(key, [])
+        items.append(dict(id=key, title=task["name"], content=task.get("description") or "",
+                          meta=label(task["planned_start"]) + " – " + label(task["planned_end"]),
+                          done=bool(task["is_completed"]), depth=depth, group=bool(nested)))
+        stack.extend((child, depth + 1) for child in reversed(nested))
+    if len(items) != len(plan["tasks"]):
+        raise ValueError
+    done = {}
+    for item in reversed(items):
+        key = item["id"]
+        if item["group"]:
+            item["done"] = all(done[child["id"]] for child in children[key])
+        done[key] = item["done"]
+    return dict(title=plan["name"], description=plan.get("description") or "",
+                dates=label(plan["start_date"]) + " – " + label(plan["end_date"]), items=items)
+
+
 def auth_headers():
     if not SESSION.exists():
         raise PermissionError
@@ -188,6 +223,17 @@ def create_todo(form):
 def validate_id(ident):
     if type(ident) is not int or not 0 < ident < 2**53:
         raise ValueError
+
+
+def complete_plan_task(plan_id, task_id):
+    validate_id(plan_id)
+    validate_id(task_id)
+    task = request(f"plans/{plan_id}/tasks/{task_id}", method="PUT", limit=4194304,
+                   headers={**auth_headers(), "Content-Type": "application/json"},
+                   body=json.dumps({"is_completed": True}))
+    if task["id"] != task_id or task["plan_id"] != plan_id or task["is_completed"] is not True:
+        raise ValueError
+    return {"success": True}
 
 
 def complete(key, ident):
@@ -338,6 +384,8 @@ if __name__ == "__main__":
     action.add_argument("--diary", action="store_true")
     action.add_argument("--create-todo", action="store_true")
     action.add_argument("--complete", nargs=2, metavar=("MODULE", "ID"))
+    action.add_argument("--complete-plan-task", nargs=2, type=int, metavar=("PLAN", "TASK"))
+    action.add_argument("--plan", type=int)
     action.add_argument("--review", type=int)
     action.add_argument("--rate", nargs=2, metavar=("ID", "RATING"))
     args = parser.parse_args()
@@ -345,6 +393,10 @@ if __name__ == "__main__":
         if args.login:
             login()
             print("Signed in. Open BeSmart on the dashboard to refresh.")
+        elif args.complete_plan_task:
+            print(json.dumps(complete_plan_task(*args.complete_plan_task)))
+        elif args.plan is not None:
+            print(json.dumps(plan_detail(args.plan)))
         elif args.review is not None:
             print(json.dumps(review_detail(args.review)))
         elif args.rate:

@@ -77,6 +77,8 @@
     "searchHelp": "Enter or Esc  Return to list",
     "finishHelp": "j/k Move   h/l or [ ] Tabs   / Search   Space Finish   r Refresh   q Close",
     "openHelp": "j/k Move   h/l or [ ] Tabs   / Search   Space Open   r Refresh   q Close",
+    "backPlans": "← Plans",
+    "planHelp": "Space Finish task   j/k Move   gg/G First/last   Ctrl+d/u Page   r Refresh   Esc Back",
     "back": "← Reviews",
     "reviewNumber": "Review #%1",
     "first": "First review of this note",

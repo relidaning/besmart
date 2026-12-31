@@ -22,6 +22,48 @@ class DashboardTests(unittest.TestCase):
         self.response = self.conn.getresponse.return_value
         self.response.status = 200
 
+    def test_plan_detail(self):
+        stats.SESSION.write_text("token")
+        def task(key, parent, order):
+            return dict(id=key, parent_task_id=parent, name=str(key), sort_order=order,
+                        description="阶段验收", planned_start="2027-01-04",
+                        planned_end="2027-01-17", is_completed=key == 3)
+        data = dict(id=33, name="FDE", start_date="2027-01-04", end_date="2027-12-31",
+                    tasks=[task(2, None, 2), task(4, 1, 2), task(3, 1, 1), task(1, None, 1)])
+        self.response.read.return_value = json.dumps(dict(data=data)).encode()
+        result = stats.plan_detail(33)
+        self.conn.request.assert_called_once_with(url="/api/plans/33", method="GET",
+                                                 headers={"Authorization": "Bearer token"})
+        self.assertEqual([(r["id"], r["depth"]) for r in result["items"]],
+                         [(1, 0), (3, 1), (4, 1), (2, 0)])
+        self.assertTrue(result["items"][1]["done"])
+        self.assertEqual(result["items"][0]["content"], "阶段验收")
+        with self.assertRaises(ValueError):
+            stats.plan_detail(0)
+
+        self.assertFalse(result["items"][0]["done"])
+        data["tasks"][1]["is_completed"] = True
+        self.response.read.return_value = json.dumps(dict(data=data)).encode()
+        self.assertTrue(stats.plan_detail(33)["items"][0]["done"])
+
+    def test_complete_plan_task(self):
+        stats.SESSION.write_text("token")
+        for ids in [(0, 4), (33, -1)]:
+            with self.assertRaises(ValueError):
+                stats.complete_plan_task(*ids)
+        self.conn.request.assert_not_called()
+        task = dict(plan_id=33, id=4, is_completed=True)
+        self.response.read.return_value = json.dumps(dict(data=task)).encode()
+        self.assertEqual(stats.complete_plan_task(33, 4), {"success": True})
+        self.conn.request.assert_called_once_with(
+            url="/api/plans/33/tasks/4", method="PUT",
+            headers={"Authorization": "Bearer token", "Content-Type": "application/json"},
+            body=json.dumps({"is_completed": True}))
+        for change in [dict(id=5), dict(plan_id=34), dict(is_completed=False)]:
+            self.response.read.return_value = json.dumps(dict(data={**task, **change})).encode()
+            with self.assertRaises(ValueError):
+                stats.complete_plan_task(33, 4)
+
     def test_daily_diary(self):
         stats.SESSION.write_text("token")
         self.response.read.return_value = b'{"success":true,"path":"private","heading":"today"}'
