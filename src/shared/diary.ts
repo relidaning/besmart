@@ -87,3 +87,45 @@ export function diaryKeyEnd(key: string): string {
   if (/^\d{4}$/.test(key)) return `${key}-12-31`;
   return key;
 }
+
+export function dailyDiaryLines(text: string): string[] {
+  return text ? text.split(/\r?\n/).map(line => line.trim().replace(/^[-*+]\s+/, '')) : [];
+}
+
+export function dailyDiaryBody(lines: string[]): string[] {
+  return lines.map(line => '\t' + line);
+}
+
+// Include gaps between indented items, leaving section separators outside the block.
+export function diaryBlockEnd(lines: string[], start: number): number {
+  let end = start;
+  for (let i = start; i < lines.length; i++) {
+    // A tab alone is a saved blank line, including at the end of the entry.
+    if (lines[i] === '\t') {
+      end = i + 1;
+      continue;
+    }
+    if (!lines[i].trim()) continue;
+    if (!/^\s+\S/.test(lines[i])) break;
+    end = i + 1;
+  }
+  return end;
+}
+
+export function dailyDiaryText(markdown: string, day: string): string {
+  const items: string[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let level = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const heading = lines[i].match(/^(#{1,6})\s+(.*?)\s*$/);
+    if (heading) {
+      if (diaryHeadingKey(heading[2]) === day) level = heading[1].length;
+      else if (heading[1].length <= level) level = 0;
+    } else if (level && /^- \d{1,2}:\d{2} \*\*Diary\*\*\s*$/.test(lines[i])) {
+      const end = diaryBlockEnd(lines, i + 1);
+      // Older entries used a bullet on every line.
+      while (i + 1 < end) items.push(lines[++i].trimStart().replace(/^[-*+](?:\s+|$)/, '').trimEnd());
+    }
+  }
+  return items.join('\n');
+}

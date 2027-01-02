@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import { awardXp, revokeXp, scheduleCategory, isAttribute, MIN_CHECKIN_XP } from '../garden.js';
 import { getUserVaultConfig } from './reviews.js';
-import { diaryPeriod, diaryHeadingKey, diaryKeyEnd, isDiaryType, type DiaryType } from '../../shared/diary.js';
+import { dailyDiaryBody, dailyDiaryLines, diaryBlockEnd, dailyDiaryText, diaryPeriod, diaryHeadingKey, diaryKeyEnd, isDiaryType, type DiaryType } from '../../shared/diary.js';
 
 export const checkinRoutes = Router();
 
@@ -231,9 +231,8 @@ export function computeStreak(userId: number): number {
 // ── Diary ─────────────────────────────────────────────────────────────────────
 // A diary entry appended to the configured diary folder, written
 // the way the monthly note's other snippets are: "- HH:MM **Diary**" (**Weekly**,
-// **Monthly**, **Yearly** for the longer kinds), then each line of the text as an
-// indented sub-item; a later entry of the same kind in the same period adds its
-// lines to the earlier one's sub-items. A daily entry goes under the day's "### YYYY-MM-DD" heading;
+// **Monthly**, **Yearly** for the longer kinds), then indented text for daily entries
+// and nested bullets for longer periods. A daily entry goes under the day's "### YYYY-MM-DD" heading;
 // weekly, monthly and yearly ones under a heading for their period. Headings stay
 // in date order by the day their period ends, so last week's diary written today
 // lands before today's heading. shared/diary.ts decides the note and the heading.
@@ -321,14 +320,29 @@ checkinRoutes.post('/diary/photo', express.raw({ type: 'application/octet-stream
   }
 });
 
+checkinRoutes.get('/diary', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const cfg = getUserVaultConfig(req.user!.id);
+  if (!cfg) return res.status(400).json({ error: 'No vault configured' });
+  const { period, file } = diaryNoteFile(cfg.vaultRoot, 'daily', false, new Date());
+  try {
+    const text = dailyDiaryText(fs.readFileSync(file, 'utf8'), period.key);
+    res.json({ data: { text } });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return res.json({ data: { text: '' } });
+    res.status(500).json({ error: 'Could not read today’s diary' });
+  }
+});
+
 checkinRoutes.post('/diary', (req, res) => {
-  const text: string = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   const type: DiaryType = isDiaryType(req.body?.type) ? req.body.type : 'daily';
+  const input = typeof req.body?.text === 'string' ? req.body.text : '';
+  const text: string = type === 'daily' ? input : input.trim();
   const photos: unknown = req.body?.photos ?? [];
   if (!Array.isArray(photos) || !photos.every((p) => typeof p === 'string' && DIARY_PHOTO_NAME.test(p))) {
     return res.status(400).json({ error: 'Bad photos' });
   }
-  if (!text && !photos.length) return res.status(400).json({ error: 'Write something first' });
+  if (!text.trim() && !photos.length) return res.status(400).json({ error: 'Write something first' });
   if (text.length > DIARY_MAX[type]) return res.status(400).json({ error: `Too long (${DIARY_MAX[type]} characters at most)` });
   const cfg = getUserVaultConfig(req.user!.id);
   if (!cfg) return res.status(400).json({ error: 'No vault configured' });
@@ -341,10 +355,11 @@ checkinRoutes.post('/diary', (req, res) => {
     mkdirOwned(path.dirname(file), owner);
     const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
     // A line typed as a list item ("- x") is not bulleted twice.
-    const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/^[-*+]\s+/, '')).filter(Boolean);
+    const lines = type === 'daily' ? dailyDiaryLines(text) : text.split(/\r?\n/).map((l) => l.trim().replace(/^[-*+]\s+/, '')).filter(Boolean);
     lines.push(...photos.map((p) => `![[${p}]]`));
     const label = { daily: 'Diary', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }[type];
-    const entry = [`- ${time} **${label}**`, ...lines.map((l) => `\t- ${l}`)];
+    const body = type === 'daily' ? dailyDiaryBody(lines) : lines.map(l => `\t- ${l}`);
+    const entry = [`- ${time} **${label}**`, ...body];
 
     const note = existing ? existing.replace(/\r\n/g, '\n').replace(/\n*$/, '').split('\n') : [];
     const headings = note.flatMap((l, i) => {
@@ -355,14 +370,17 @@ checkinRoutes.post('/diary', (req, res) => {
     if (own) {
       const sectionEnd = headings.find((h) => h.i > own.i && h.level <= own.level)?.i ?? note.length;
       // The period already has an entry of this kind: its new lines join that
-      // entry's sub-items instead of starting a second "- HH:MM **Diary**".
+      // entry's body instead of starting a second "- HH:MM **Diary**".
       const entryRe = new RegExp(`^- \\d{1,2}:\\d{2} \\*\\*${label}\\*\\*\\s*$`);
       let prev = -1;
       for (let i = own.i + 1; i < sectionEnd; i++) if (entryRe.test(note[i])) prev = i;
       if (prev >= 0) {
-        let end = prev + 1;
-        while (end < sectionEnd && /^\s+\S/.test(note[end])) end++;
-        note.splice(end, 0, ...entry.slice(1));
+        const end = diaryBlockEnd(note, prev + 1);
+        if (type === 'daily') {
+          // Convert only the old generated bullets in the block being extended.
+          for (let i = prev + 1; i < end; i++) note[i] = note[i].replace(/^\t- (.*)$/, '\t$1');
+        }
+        note.splice(end, 0, ...body);
       } else {
         // Append to the end of the period's section, before any blank lines that
         // separate it from the next heading.

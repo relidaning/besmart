@@ -58,7 +58,7 @@ on demand. Filter titles and details locally, or use Refresh to reload.
 The preview line shows the todo description or the remaining lines of a
 check-in name. Single-line check-ins show the task date. Filtering includes previews.
 
-In Check-ins, click **Diary** or press `d`. Enter adds a line. Press
+In Check-ins, click **Diary** or press `d`. Today’s saved lines appear in the same text area, with the cursor on a new line at the end. Only new text is appended. Enter adds a line. Press
 Ctrl+Enter or click **Add to diary** to append a timestamped entry
 (up to 4,000 characters). Escape cancels. For photos or weekly, monthly
 and yearly entries, choose **Web** and then **Diary**.

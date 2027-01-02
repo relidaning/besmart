@@ -363,13 +363,42 @@ Item {
                 onActivated: form.submit()
             }
             readonly property bool diary: panel.tab === 0
-            readonly property int lengthUsed: description.text.trim().length
-            function start() { (diary ? description : title).forceActiveFocus() }
+            readonly property bool historyChanged: diary && savedText !== ""
+                && description.text !== savedText && !description.text.startsWith(savedText + "\n")
+            readonly property string addition: diary && !historyChanged
+                ? description.text.slice(savedText.length + (savedText ? 1 : 0)) : ""
+            readonly property int lengthUsed: addition.length
+            readonly property bool canAppend: !historyStatus && !!addition.trim() && lengthUsed <= 4000
+            property string savedText: ""
+            property string historyStatus: diary ? catalog.t("loading") : ""
+            Process {
+                id: historyReader
+                command: ["/usr/bin/python3", "-I", Quickshell.env("HOME")
+                    + "/.config/omarchy/plugins/lidaning.besmart/stats.py", "--today-diary"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        let result
+                        try { result = JSON.parse(text) } catch (e) { result = {} }
+                        if (typeof result?.text === "string") {
+                            form.savedText = result.text
+                            description.text = result.text ? result.text + "\n" : ""
+                            description.cursorPosition = description.length
+                            form.historyStatus = ""
+                        } else {
+                            form.historyStatus = catalog.t(result?.error === "login" ? "login" : "diaryReadFailed")
+                        }
+                    }
+                }
+            }
+            function start() {
+                if (diary) historyReader.running = true
+                const field = diary ? description : title
+                field.forceActiveFocus()
+            }
             function submit() {
                 if (panel.saving) return
                 if (diary) {
-                    if (lengthUsed > 0 && lengthUsed <= 4000)
-                        panel.createEntry(0, {text: description.text.trim()})
+                    if (canAppend) panel.createEntry(0, {text: addition})
                     return
                 }
                 if (!title.text.trim()) {
@@ -409,6 +438,9 @@ Item {
                 height: form.diary ? Math.max(60, form.height - 140) : Math.max(60, Math.min(180, form.height - 370))
                 TextArea {
                     id: description
+                    textFormat: TextEdit.PlainText
+                    readOnly: form.diary && !!form.historyStatus
+                    placeholderText: form.historyStatus
                     KeyNavigation.priority: KeyNavigation.BeforeItem
                     KeyNavigation.tab: form.diary ? (createButton.enabled ? createButton : cancelButton) : priority
                     KeyNavigation.backtab: form.diary ? cancelButton : title
@@ -467,7 +499,7 @@ Item {
                     KeyNavigation.tab: cancelButton
                     KeyNavigation.backtab: form.diary ? description : due
                     label: catalog.t(form.diary ? "addDiary" : "createTodo")
-                    enabled: form.diary ? form.lengthUsed > 0 && form.lengthUsed <= 4000 : !!title.text.trim()
+                    enabled: form.diary ? form.canAppend : !!title.text.trim()
                     opacity: enabled ? 1 : 0.45
                     onExecute: form.submit()
                 }
@@ -479,7 +511,7 @@ Item {
                     onExecute: panel.closeEditor()
                 }
             }
-            SmartText { width: parent.width; text: panel.saving ? catalog.t("saving") : panel.message || (form.diary ? catalog.t("diaryHelp").arg(form.lengthUsed) : catalog.t("todoHelp")) }
+            SmartText { width: parent.width; text: panel.saving ? catalog.t("saving") : panel.message || (form.diary ? (form.historyChanged ? catalog.t("diaryAppendOnly") : catalog.t("diaryHelp").arg(form.lengthUsed)) : catalog.t("todoHelp")) }
         }
     }
     Loader {

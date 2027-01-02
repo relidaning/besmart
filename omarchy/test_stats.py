@@ -67,7 +67,7 @@ class DashboardTests(unittest.TestCase):
     def test_daily_diary(self):
         stats.SESSION.write_text("token")
         self.response.read.return_value = b'{"success":true,"path":"private","heading":"today"}'
-        text = "First line\n中文"
+        text = "\nFirst line\n\n\n中文\n"
         self.assertEqual(stats.add_diary({"text": text, "type": "weekly"}), {"success": True})
         self.conn.request.assert_called_once_with(
             url="/api/checkins/diary", method="POST",
